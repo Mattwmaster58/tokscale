@@ -280,6 +280,18 @@ define_clients!(
         headless: false,
         parse_local: true,
         submit_default: false
+    },
+    Copilot = 16 => {
+        id: "copilot",
+        root: PathRoot::EnvVar {
+            var: "LOCALAPPDATA",
+            fallback_relative: ".local/share",
+        },
+        relative: "github-copilot",
+        pattern: "events.jsonl",
+        headless: false,
+        parse_local: true,
+        submit_default: true
     }
 );
 

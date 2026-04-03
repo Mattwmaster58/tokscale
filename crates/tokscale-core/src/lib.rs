@@ -875,6 +875,22 @@ fn parse_all_messages_with_pricing_with_env_strategy(
         }
     }
 
+    let copilot_outcomes: Vec<CachedParseOutcome> = scan_result
+        .get(ClientId::Copilot)
+        .par_iter()
+        .map(|path| {
+            load_or_parse_source(path, &source_cache, pricing, |path| {
+                sessions::copilot::parse_copilot_otel_file(path)
+            })
+        })
+        .collect();
+    for outcome in copilot_outcomes {
+        all_messages.extend(outcome.messages);
+        if let Some(entry) = outcome.cache_entry {
+            source_cache.insert(entry);
+        }
+    }
+
     // Kilo CLI: SQLite database
     if let Some(db_path) = &scan_result.kilo_db {
         let kilo_messages: Vec<UnifiedMessage> = sessions::kilo::parse_kilo_sqlite(db_path)
@@ -1599,6 +1615,20 @@ pub fn parse_local_clients(options: LocalParseOptions) -> Result<ParsedMessages,
     let mux_count = summed_parsed_message_count(&mux_msgs);
     counts.set(ClientId::Mux, mux_count);
     messages.extend(mux_msgs);
+
+    let copilot_msgs: Vec<ParsedMessage> = scan_result
+        .get(ClientId::Copilot)
+        .par_iter()
+        .flat_map(|path| {
+            sessions::copilot::parse_copilot_otel_file(path)
+                .into_iter()
+                .map(|msg| unified_to_parsed(&msg))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let copilot_count = copilot_msgs.len() as i32;
+    counts.set(ClientId::Copilot, copilot_count);
+    messages.extend(copilot_msgs);
 
     // Kilo CLI: SQLite database
     let _kilo_count: i32 = if let Some(db_path) = &scan_result.kilo_db {
